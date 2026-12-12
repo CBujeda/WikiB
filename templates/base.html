@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{title}}</title>
+  <!-- KaTeX para renderizado matemático LaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <!-- Hoja de estilos desde /assets -->
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <header>
+    <nav aria-label="Hilos de Ariadna">
+      {{breadcrumbs}}
+    </nav>
+  </header>
+
+  <aside{{sidebar_class_attr}}>
+    <h2><a href="{{directory_url}}">Directorio</a></h2>
+    <nav aria-label="Archivos del directorio">
+      <ul>
+{{sidebar_items}}
+      </ul>
+    </nav>
+  </aside>
+
+  <main>
+    <h1>{{title}}</h1>
+
+{{content}}
+
+{{sequence_footer}}
+  </main>
+  <script src="/assets/js/course.js" defer></script>
+</body>
+</html>

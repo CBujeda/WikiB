@@ -1,0 +1,696 @@
+/* Estética Retro / Brutalismo HTML con Sidebar (<= 150 líneas, sin clases) */
+:root {
+  --bg: #f4f1ea;
+  --fg: #111111;
+  --muted: #444444;
+  --surface: #e6e2d8;
+  --link: #0000ee;
+  --visited: #551a8b;
+  --hover-bg: #111111;
+  --hover-fg: #f4f1ea;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0d0d;
+    --fg: #e5e5e5;
+    --muted: #a0a0a0;
+    --surface: #1a1a1a;
+    --link: #58a6ff;
+    --visited: #bc8cff;
+    --hover-bg: #e5e5e5;
+    --hover-fg: #0d0d0d;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+body {
+  margin: 0 auto;
+  padding: 1rem 1.5rem 2rem;
+  max-width: 1440px;
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: "Courier New", Courier, Consolas, monospace;
+  font-size: 16px;
+  line-height: 1.6;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 1.25rem;
+  align-items: start;
+  overflow-x: hidden;
+}
+
+header, aside, main {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+header {
+  grid-column: 1 / -1;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  padding: 0.75rem 1rem;
+}
+
+aside {
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  padding: 1rem;
+  position: sticky;
+  top: 1rem;
+}
+
+aside h2 {
+  margin-top: 0;
+  font-size: 1rem;
+  border-bottom: 2px solid var(--fg);
+  padding-bottom: 0.4rem;
+}
+
+aside ul {
+  list-style: square;
+  padding-left: 1.25rem;
+  margin-bottom: 0;
+}
+
+main {
+  border: 2px solid var(--fg);
+  padding: 1.75rem 2rem;
+  background-color: var(--bg);
+  min-width: 0;
+}
+
+footer {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--fg);
+}
+
+footer nav {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.25;
+  margin: 1.75rem 0 0.75rem;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin-top: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--fg);
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+  border-bottom: 1px dashed var(--fg);
+  padding-bottom: 0.25rem;
+}
+
+p, ul, ol, pre, blockquote, table { margin: 0 0 1.25rem; }
+li { margin-bottom: 0.4rem; }
+
+a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a:visited { color: var(--visited); }
+
+a:hover, a:focus, a[aria-current="page"] {
+  background-color: var(--hover-bg);
+  color: var(--hover-fg);
+  text-decoration: none;
+  font-weight: bold;
+}
+
+pre, code { font-family: inherit; background-color: var(--surface); }
+code { padding: 0.1rem 0.3rem; border: 1px solid var(--fg); word-break: break-word; }
+pre { padding: 1rem; border: 2px solid var(--fg); overflow-x: auto; max-width: 100%; }
+pre code { padding: 0; border: none; word-break: normal; }
+
+img, svg, video, canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid var(--fg);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background-color: var(--surface);
+  border-bottom: 2px solid var(--fg);
+  text-transform: uppercase;
+  font-size: 0.9rem;
+}
+
+/* Bloques desplegables para ejercicios y soluciones */
+details {
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  margin: 0 0 1.25rem;
+  padding: 0;
+}
+
+summary {
+  padding: 0.65rem 1rem;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
+  background-color: var(--surface);
+  border-bottom: 1px solid transparent;
+}
+
+summary:hover,
+summary:focus-visible {
+  background-color: var(--hover-bg);
+  color: var(--hover-fg);
+}
+
+details[open] > summary {
+  border-bottom: 2px solid var(--fg);
+}
+
+details > div,
+details > p,
+details > pre,
+details > ul,
+details > ol {
+  margin: 0.85rem 1rem;
+}
+
+/* Notas pedagógicas / Callouts reutilizables */
+.callout {
+  border: 2px solid var(--fg);
+  border-left-width: 8px;
+  background-color: var(--surface);
+  padding: 0.85rem 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.callout-title {
+  font-weight: bold;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 0.35rem;
+  border-bottom: 1px dashed var(--fg);
+  padding-bottom: 0.2rem;
+}
+
+/* Sistema de Diagramas Técnicos Brutalistas Reutilizable */
+.diagram-container {
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  padding: 1.25rem;
+  margin: 1.25rem 0;
+  overflow-x: auto;
+}
+
+.diagram-title {
+  font-weight: bold;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+  border-bottom: 2px solid var(--fg);
+  padding-bottom: 0.4rem;
+  margin-bottom: 1rem;
+  letter-spacing: 0.03em;
+}
+
+.diagram-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.diagram-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.diagram-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+  margin: 0.5rem 0;
+}
+
+.diagram-box {
+  border: 2px solid var(--fg);
+  background-color: var(--bg);
+  padding: 0.65rem 0.9rem;
+  text-align: center;
+  box-shadow: 3px 3px 0 var(--fg);
+  min-width: 120px;
+}
+
+.diagram-box strong {
+  display: block;
+  text-transform: uppercase;
+  font-size: 0.88rem;
+  margin-bottom: 0.2rem;
+  border-bottom: 1px solid var(--fg);
+  padding-bottom: 0.15rem;
+}
+
+.diagram-box small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.diagram-box-dashed {
+  border: 2px dashed var(--fg);
+  background-color: var(--bg);
+  padding: 0.65rem 0.9rem;
+  text-align: center;
+}
+
+.diagram-box-invert {
+  border: 2px solid var(--fg);
+  background-color: var(--fg);
+  color: var(--bg);
+  padding: 0.65rem 0.9rem;
+  text-align: center;
+  font-weight: bold;
+}
+
+.diagram-arrow {
+  font-weight: bold;
+  font-size: 1.1rem;
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+.diagram-memory {
+  display: inline-flex;
+  border: 2px solid var(--fg);
+  background-color: var(--bg);
+  margin: 0.4rem 0;
+}
+
+.diagram-cell {
+  border-right: 1px solid var(--fg);
+  padding: 0.45rem 0.7rem;
+  text-align: center;
+  min-width: 52px;
+}
+
+.diagram-cell:last-child {
+  border-right: none;
+}
+
+.diagram-cell-unused {
+  background-color: var(--surface);
+  color: var(--muted);
+  border-right: 1px dashed var(--fg);
+}
+
+.diagram-cell small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.diagram-badge {
+  display: inline-block;
+  border: 1px solid var(--fg);
+  background-color: var(--bg);
+  padding: 0.1rem 0.4rem;
+  font-size: 0.78rem;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+/* Simulador / Paso a paso interactivo en diagramas */
+.sim-widget {
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  padding: 1rem;
+  margin: 1.25rem 0;
+}
+
+.sim-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--fg);
+}
+
+.sim-btn,
+.quiz-btn {
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  padding: 0.4rem 0.85rem;
+  border: 2px solid var(--fg);
+  background-color: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--fg);
+}
+
+.sim-btn:hover,
+.quiz-btn:hover {
+  background-color: var(--hover-bg);
+  color: var(--hover-fg);
+}
+
+.sim-btn:active,
+.quiz-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* Cuestionarios de Autoevaluación Interactivos */
+.quiz-container {
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  padding: 1.25rem;
+  margin: 1.5rem 0;
+}
+
+.quiz-question {
+  border: 1px solid var(--fg);
+  background-color: var(--bg);
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.quiz-question p {
+  margin-bottom: 0.6rem;
+  font-weight: bold;
+}
+
+.quiz-options {
+  list-style: none;
+  padding-left: 0;
+  margin-bottom: 0.5rem;
+}
+
+.quiz-options li {
+  margin-bottom: 0.35rem;
+}
+
+.quiz-options label {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.quiz-options label:hover {
+  border-color: var(--fg);
+  background-color: var(--surface);
+}
+
+.quiz-feedback {
+  display: none;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--fg);
+  background-color: var(--surface);
+  font-size: 0.9rem;
+}
+
+.quiz-score {
+  margin-top: 0.75rem;
+  font-weight: bold;
+  padding: 0.5rem;
+  border: 2px solid var(--fg);
+  background-color: var(--bg);
+  display: none;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25rem 0;
+}
+
+blockquote {
+  margin-left: 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--fg);
+  border-left-width: 8px;
+  background-color: var(--surface);
+  color: var(--muted);
+}
+
+.mainPageFormatLink,
+.mainPageFormatLink ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  list-style: none;
+  padding: 1rem 0;
+  margin: 1.5rem 0;
+  gap: 1.5rem;
+}
+
+.mainPageFormatLink li {
+  width: 160px;
+  height: 160px;
+  aspect-ratio: 1 / 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mainPageFormatLink a,
+.mainPageFormatLink a:visited {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: bold;
+  text-transform: uppercase;
+  box-shadow: 5px 5px 0 var(--fg);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.mainPageFormatLink a:hover,
+.mainPageFormatLink a:focus-visible {
+  background-color: var(--hover-bg);
+  color: var(--hover-fg);
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 var(--fg);
+}
+
+.mainPageFormatLink a:active {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 var(--fg);
+}
+
+@media (max-width: 800px) {
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.75rem;
+    gap: 0.85rem;
+    font-size: 15px;
+  }
+
+  header {
+    padding: 0.6rem 0.75rem;
+  }
+
+  aside {
+    position: static;
+    padding: 0.75rem 1rem;
+  }
+
+  aside.sidebar-indice {
+    display: none;
+  }
+
+  main {
+    padding: 1rem;
+  }
+
+  .mainPageFormatLink {
+    gap: 1.15rem;
+    margin: 1rem 0;
+  }
+
+  .mainPageFormatLink li {
+    width: 135px;
+    height: 135px;
+  }
+
+  h1 {
+    font-size: 1.3rem;
+  }
+
+  h2 {
+    font-size: 1.1rem;
+  }
+
+  footer {
+    margin-top: 1.75rem;
+  }
+
+  footer nav {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+}
+
+/* Texto plano (.txt) y visor PDF de documentos LaTeX (.tex) */
+pre.plain-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 1rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+}
+
+.latex-pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+}
+
+.latex-btn {
+  display: inline-block;
+  padding: 0.35rem 0.75rem;
+  border: 2px solid var(--fg);
+  background-color: var(--bg);
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: bold;
+}
+
+.latex-btn:hover,
+.latex-btn:focus {
+  background-color: var(--hover-bg);
+  color: var(--hover-fg);
+}
+
+.latex-html-content .maketitle .titleHead {
+  display: none;
+}
+
+.latex-html-content .maketitle {
+  margin-bottom: 1.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.latex-html-content .tableofcontents {
+  margin: 1rem 0 1.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+}
+
+.latex-html-content .tableofcontents .sectionToc {
+  display: block;
+  font-weight: bold;
+  margin-top: 0.25rem;
+}
+
+.latex-html-content .tableofcontents .subsectionToc {
+  display: block;
+  margin-left: 1.25rem;
+}
+
+.latex-html-content figure,
+.latex-html-content .figure {
+  margin: 1.5rem auto;
+  padding: 1rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+  text-align: center;
+}
+
+.latex-html-content figcaption,
+.latex-html-content .caption {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.latex-html-content img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+@media (prefers-color-scheme: dark) {
+  .latex-html-content img[src$=".svg"],
+  .latex-html-content img[src$=".png"] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+
+.latex-html-content table.equation,
+.latex-html-content div.math-display,
+.latex-html-content div.par-math-display {
+  width: 100%;
+  margin: 1rem 0;
+  text-align: center;
+}
+
+.latex-html-content table.equation,
+.latex-html-content table.equation td {
+  border: none;
+  background: transparent;
+}
+
+.latex-html-content pre.verbatim {
+  overflow-x: auto;
+  padding: 1rem;
+  border: 2px solid var(--fg);
+  background-color: var(--surface);
+}
+
+

@@ -1,0 +1,199 @@
+#include "wikib/core/ConfigLoader.hpp"
+#include "wikib/core/NaturalSort.hpp"
+#include "wikib/core/PathUtils.hpp"
+#include "wikib/generator/SiteGenerator.hpp"
+#include "wikib/parser/FrontmatterParser.hpp"
+#include "wikib/parser/MarkdownParser.hpp"
+#include "wikib/parser/NativeLatexConverter.hpp"
+#include "wikib/scanner/LatexDependencyScanner.hpp"
+
+#include <cassert>
+#include <filesystem>
+#include <iostream>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+void testPathUtilsAndNaturalSort() {
+    assert(wikib::core::PathUtils::cleanDisplayName("02-variables-y-tipos.html") == "Variables Y Tipos");
+    assert(wikib::core::PathUtils::cleanDisplayName("01_introduccion") == "Introduccion");
+    assert(wikib::core::PathUtils::escapeHtml("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;");
+    assert(wikib::core::naturalLess("02-tema", "10-tema"));
+    assert(!wikib::core::naturalLess("10-tema", "02-tema"));
+}
+
+void testFrontmatter() {
+    const std::string doc =
+        "---\n"
+        "title: \"1.1 Introducción\"\n"
+        "order: 3\n"
+        "tags: [cpp, sistemas]\n"
+        "---\n"
+        "# Hola\n";
+
+    auto [meta, body] = wikib::parser::FrontmatterParser::extract(doc);
+    assert(meta.title == "1.1 Introducción");
+    assert(meta.order.has_value() && *meta.order == 3);
+    assert(meta.tags.size() == 2 && meta.tags[0] == "cpp");
+    assert(body == "# Hola\n");
+}
+
+void testMarkdownParser() {
+    const std::string md =
+        "# Título\n\n"
+        "Texto con **negrita**, *cursiva*, `código` y fórmula $O(n \\log n)$.\n\n"
+        "- Uno\n"
+        "- Dos\n\n"
+        "```cpp\n"
+        "int x = 1 < 2;\n"
+        "```\n\n"
+        "<div class=\"callout\">\n"
+        "  <p>Bloque HTML embebido</p>\n"
+        "</div>\n";
+
+    const std::string html = wikib::parser::MarkdownParser::convertToHtml(md);
+    assert(html.find("<h1>Título</h1>") != std::string::npos);
+    assert(html.find("<strong>negrita</strong>") != std::string::npos);
+    assert(html.find("<em>cursiva</em>") != std::string::npos);
+    assert(html.find("<code>código</code>") != std::string::npos);
+    assert(html.find("$O(n \\log n)$") != std::string::npos);
+    assert(html.find("<li>Uno</li>") != std::string::npos);
+    assert(html.find("int x = 1 &lt; 2;") != std::string::npos);
+    assert(html.find("<div class=\"callout\">") != std::string::npos);
+}
+
+void testConfigLoader() {
+    const fs::path tmpConf = fs::temp_directory_path() / "wikib_test_config.conf";
+    wikib::core::PathUtils::writeFile(
+        tmpConf,
+        "views_dir = custom_views\n"
+        "output_dir = custom_site\n"
+        "latex_mode = native\n"
+        "clean_output = true\n");
+
+    wikib::core::Config cfg;
+    assert(wikib::core::ConfigLoader::loadFromFile(tmpConf, cfg, true));
+    assert(cfg.viewsDir == "custom_views");
+    assert(cfg.outputDir == "custom_site");
+    assert(cfg.latexMode == wikib::core::LatexMode::Native);
+    assert(cfg.cleanOutputBeforeBuild == true);
+
+    std::error_code ec;
+    fs::remove(tmpConf, ec);
+}
+
+void testEndToEndWithLatexProjectAndTxt() {
+    const fs::path root = fs::temp_directory_path() / "wikib_e2e_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+
+    const fs::path views = root / "views";
+    const fs::path out = root / "_site";
+
+    // Create sample .md, .txt, and a multi-file .tex project with subfolders
+    wikib::core::PathUtils::writeFile(views / "01-intro.md", "---\ntitle: Intro\n---\nHola **mundo**.\n");
+    wikib::core::PathUtils::writeFile(views / "02-notas.txt", "Linea 1 <raw>\nLinea 2\n");
+    wikib::core::PathUtils::writeFile(
+        views / "latex-demo" / "main.tex",
+        "\\documentclass{article}\n"
+        "\\title{Apuntes de Prueba}\n"
+        "\\begin{document}\n"
+        "\\maketitle\n"
+        "\\input{secciones/sec1}\n"
+        "\\end{document}\n");
+    wikib::core::PathUtils::writeFile(
+        views / "latex-demo" / "secciones" / "sec1.tex",
+        "\\section{Primera Sección}\n"
+        "Contenido con fórmula $E = mc^2$.\n");
+
+    // Verify LatexDependencyScanner detects sec1.tex as subfile and secciones/ as internal dir
+    const auto texScan = wikib::scanner::LatexDependencyScanner::scan(views);
+    assert(texScan.isSubTexFile(views / "latex-demo" / "secciones" / "sec1.tex"));
+    assert(texScan.isInternalLatexDir(views / "latex-demo" / "secciones"));
+
+    // Run SiteGenerator in native LaTeX mode for deterministic fast unit testing
+    wikib::core::Config cfg;
+    cfg.viewsDir = views;
+    cfg.outputDir = out;
+    cfg.templatesDir = root / "missing_templates"; // exercises built-in fallback templates
+    cfg.assetsDir = root / "missing_assets";
+    cfg.latexMode = wikib::core::LatexMode::Native;
+    cfg.cleanOutputBeforeBuild = true;
+
+    const wikib::generator::SiteGenerator generator(cfg);
+    const auto stats = generator.build();
+    assert(stats.success);
+    assert(stats.documentsGenerated == 3); // 01-intro.md, 02-notas.txt, latex-demo/main.tex (NOT sec1.tex!)
+    assert(stats.directoriesGenerated == 2); // root + latex-demo (NOT secciones/!)
+
+    assert(fs::exists(out / "index.html"));
+    assert(fs::exists(out / "01-intro.html"));
+    assert(fs::exists(out / "02-notas.html"));
+    assert(fs::exists(out / "latex-demo" / "index.html"));
+    assert(fs::exists(out / "latex-demo" / "main.html"));
+    assert(!fs::exists(out / "latex-demo" / "secciones" / "index.html"));
+    assert(!fs::exists(out / "latex-demo" / "secciones" / "sec1.html"));
+
+    const std::string txtHtml = wikib::core::PathUtils::readFile(out / "02-notas.html");
+    assert(txtHtml.find("<pre class=\"plain-text\">Linea 1 &lt;raw&gt;") != std::string::npos);
+
+    const std::string texHtml = wikib::core::PathUtils::readFile(out / "latex-demo" / "main.html");
+    assert(texHtml.find("Apuntes de Prueba") != std::string::npos);
+    assert(texHtml.find("<h2>Primera Sección</h2>") != std::string::npos);
+    assert(texHtml.find("$E = mc^2$") != std::string::npos);
+
+    fs::remove_all(root, ec);
+}
+
+void testAutoCreateConfigAndDirsAndCustomHome() {
+    const fs::path root = fs::temp_directory_path() / "wikib_autocreate_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+
+    // 1. Missing config file is auto-created with defaults
+    const fs::path missingConf = root / "wikib.conf";
+    wikib::core::Config cfg;
+    assert(wikib::core::ConfigLoader::loadFromFile(missingConf, cfg, false));
+    assert(fs::exists(missingConf));
+
+    // 2. Missing views/ and _site/ directories are auto-created during build
+    cfg.viewsDir = root / "views";
+    cfg.outputDir = root / "_site";
+    cfg.templatesDir = root / "missing_templates";
+    cfg.assetsDir = root / "missing_assets";
+
+    // 3. Custom home page fragment with {{children_list}}
+    const fs::path customHome = root / "custom_home.html";
+    wikib::core::PathUtils::writeFile(
+        customHome,
+        "---\ntitle: \"Mi Portada Custom\"\n---\n<p>Hola portada</p>\n{{children_list}}\n");
+    cfg.customHomeEnabled = true;
+    cfg.customHomeFile = customHome;
+
+    const wikib::generator::SiteGenerator generator(cfg);
+    const auto stats = generator.build();
+    assert(stats.success);
+    assert(fs::exists(cfg.viewsDir));
+    assert(fs::exists(cfg.outputDir));
+    assert(fs::exists(cfg.outputDir / "index.html"));
+
+    const std::string homeHtml = wikib::core::PathUtils::readFile(cfg.outputDir / "index.html");
+    assert(homeHtml.find("Mi Portada Custom") != std::string::npos);
+    assert(homeHtml.find("<p>Hola portada</p>") != std::string::npos);
+
+    fs::remove_all(root, ec);
+}
+
+} // namespace
+
+int main() {
+    testPathUtilsAndNaturalSort();
+    testFrontmatter();
+    testMarkdownParser();
+    testConfigLoader();
+    testEndToEndWithLatexProjectAndTxt();
+    testAutoCreateConfigAndDirsAndCustomHome();
+    std::cout << "Todos los tests unitarios de WikiB pasaron correctamente.\n";
+    return 0;
+}
