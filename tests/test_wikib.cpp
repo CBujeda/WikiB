@@ -5,6 +5,7 @@
 #include "wikib/parser/FrontmatterParser.hpp"
 #include "wikib/parser/MarkdownParser.hpp"
 #include "wikib/parser/NativeLatexConverter.hpp"
+#include "wikib/parser/SystemLatexCompiler.hpp"
 #include "wikib/scanner/LatexDependencyScanner.hpp"
 
 #include <cassert>
@@ -185,6 +186,104 @@ void testAutoCreateConfigAndDirsAndCustomHome() {
     fs::remove_all(root, ec);
 }
 
+void testSystemLatexEngineDetection() {
+    using wikib::parser::SystemLatexCompiler;
+
+    const auto luaMagic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "% !TEX program = lualatex\n\\documentclass{article}\n");
+    assert(luaMagic.has_value() && *luaMagic == "lualatex");
+
+    const auto xeMagic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "% !TEX TS-program = xelatex\n\\documentclass{article}\n");
+    assert(xeMagic.has_value() && *xeMagic == "xelatex");
+
+    const auto pdfMagic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "% !TEX program = pdflatex\n\\documentclass{article}\n");
+    assert(pdfMagic.has_value() && *pdfMagic == "pdflatex");
+
+    const auto luaPkg = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "\\documentclass{article}\n\\usepackage{luatexja}\n");
+    assert(luaPkg.has_value() && *luaPkg == "lualatex");
+
+    const auto xePkg = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "\\documentclass{article}\n\\usepackage{xeCJK}\n");
+    assert(xePkg.has_value() && *xePkg == "xelatex");
+
+    const auto uniPkg = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "\\documentclass{article}\n\\usepackage{fontspec}\n");
+    assert(uniPkg.has_value() && *uniPkg == "unicode");
+
+    const auto commented = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "\\documentclass{article}\n% \\usepackage{fontspec}\n");
+    assert(!commented.has_value());
+
+    const auto basic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
+        "\\documentclass{article}\n\\begin{document}Hola\\end{document}\n");
+    assert(!basic.has_value());
+}
+
+void testNativeLatexConverterAdvanced() {
+    const std::string tex =
+        "\\documentclass{article}\n"
+        "\\title{Módulo 0 — Lección 1\\\\El sistema}\n"
+        "\\begin{document}\n"
+        "\\maketitle\n"
+        "\\section{Vocales largas (\\emph{chōon})}\n"
+        "\\textbf{Por qué el \\emph{rōmaji} y \\emph{kana}:}\n\n"
+        "\\begin{quote}\n"
+        "Cita de prueba con ``comillas''.\n"
+        "\\end{quote}\n\n"
+        "\\begin{center}\n"
+        "\\begin{tabular}{@{}lccp{6.4cm}@{}}\n"
+        "  \\toprule\n"
+        "  \\textbf{Sistema} & \\textbf{Ejemplo} & \\textbf{Regla} & \\textbf{Notas} \\\\\n"
+        "  \\midrule\n"
+        "  Hiragana & あ / の & $a \\rightarrow b$ & Palabras nativas \\\\\n"
+        "  \\bottomrule\n"
+        "\\end{tabular}\n"
+        "\\end{center}\n\n"
+        "\\begin{itemize}\n"
+        "  \\item Externo:\n"
+        "    \\begin{itemize}\n"
+        "      \\item Interno 1\n"
+        "      \\item Interno 2\n"
+        "    \\end{itemize}\n"
+        "  \\item Segundo externo\n"
+        "\\end{itemize}\n"
+        "\\end{document}\n";
+
+    const auto parsed = wikib::parser::NativeLatexConverter::convertSource(tex);
+    assert(parsed.metadata.title == "Módulo 0 — Lección 1 El sistema");
+    assert(parsed.htmlBody.find("<h2>Vocales largas (<em>chōon</em>)</h2>") != std::string::npos);
+    assert(parsed.htmlBody.find("<strong>Por qué el <em>rōmaji</em> y <em>kana</em>:</strong>") != std::string::npos);
+    assert(parsed.htmlBody.find("<blockquote>") != std::string::npos);
+    assert(parsed.htmlBody.find("</blockquote>") != std::string::npos);
+    assert(parsed.htmlBody.find("\\begin{quote}") == std::string::npos);
+    assert(parsed.htmlBody.find("<table>") != std::string::npos);
+    assert(parsed.htmlBody.find("<thead>") != std::string::npos);
+    assert(parsed.htmlBody.find("<th>") != std::string::npos);
+    assert(parsed.htmlBody.find("<tbody>") != std::string::npos);
+    assert(parsed.htmlBody.find("<td>") != std::string::npos);
+    assert(parsed.htmlBody.find("$a \\rightarrow b$") != std::string::npos);
+    assert(parsed.htmlBody.find("あ / の") != std::string::npos);
+    assert(parsed.htmlBody.find("\\begin{tabular}") == std::string::npos);
+    assert(parsed.htmlBody.find("\\toprule") == std::string::npos);
+
+    std::size_t ulOpen = 0;
+    std::size_t ulClose = 0;
+    std::size_t pos = 0;
+    while ((pos = parsed.htmlBody.find("<ul>", pos)) != std::string::npos) {
+        ++ulOpen;
+        pos += 4;
+    }
+    pos = 0;
+    while ((pos = parsed.htmlBody.find("</ul>", pos)) != std::string::npos) {
+        ++ulClose;
+        pos += 5;
+    }
+    assert(ulOpen == 2 && ulClose == 2);
+}
+
 } // namespace
 
 int main() {
@@ -194,6 +293,8 @@ int main() {
     testConfigLoader();
     testEndToEndWithLatexProjectAndTxt();
     testAutoCreateConfigAndDirsAndCustomHome();
+    testSystemLatexEngineDetection();
+    testNativeLatexConverterAdvanced();
     std::cout << "Todos los tests unitarios de WikiB pasaron correctamente.\n";
     return 0;
 }
