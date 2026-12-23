@@ -2,11 +2,13 @@
 #include "wikib/core/NaturalSort.hpp"
 #include "wikib/core/PathUtils.hpp"
 #include "wikib/generator/SiteGenerator.hpp"
+#include "wikib/latex/LatexDependencyScanner.hpp"
+#include "wikib/latex/LatexTextUtils.hpp"
+#include "wikib/latex/NativeLatexConverter.hpp"
+#include "wikib/latex/SystemLatexCompiler.hpp"
 #include "wikib/parser/FrontmatterParser.hpp"
+#include "wikib/parser/HtmlParser.hpp"
 #include "wikib/parser/MarkdownParser.hpp"
-#include "wikib/parser/NativeLatexConverter.hpp"
-#include "wikib/parser/SystemLatexCompiler.hpp"
-#include "wikib/scanner/LatexDependencyScanner.hpp"
 
 #include <cassert>
 #include <filesystem>
@@ -109,7 +111,7 @@ void testEndToEndWithLatexProjectAndTxt() {
         "Contenido con fórmula $E = mc^2$.\n");
 
     // Verify LatexDependencyScanner detects sec1.tex as subfile and secciones/ as internal dir
-    const auto texScan = wikib::scanner::LatexDependencyScanner::scan(views);
+    const auto texScan = wikib::latex::LatexDependencyScanner::scan(views);
     assert(texScan.isSubTexFile(views / "latex-demo" / "secciones" / "sec1.tex"));
     assert(texScan.isInternalLatexDir(views / "latex-demo" / "secciones"));
 
@@ -187,7 +189,8 @@ void testAutoCreateConfigAndDirsAndCustomHome() {
 }
 
 void testSystemLatexEngineDetection() {
-    using wikib::parser::SystemLatexCompiler;
+    using wikib::latex::LatexTextUtils;
+    using wikib::latex::SystemLatexCompiler;
 
     const auto luaMagic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
         "% !TEX program = lualatex\n\\documentclass{article}\n");
@@ -220,6 +223,13 @@ void testSystemLatexEngineDetection() {
     const auto basic = SystemLatexCompiler::detectRequiredTexEngineFromSource(
         "\\documentclass{article}\n\\begin{document}Hola\\end{document}\n");
     assert(!basic.has_value());
+
+    const auto includes = LatexTextUtils::extractIncludeTargets(
+        "\\input{secciones/intro}\n\\includegraphics{fig.png}\n\\include{cap2}\n\\subfile{anexo}");
+    assert(includes.size() == 3);
+    assert(includes[0] == "secciones/intro");
+    assert(includes[1] == "cap2");
+    assert(includes[2] == "anexo");
 }
 
 void testNativeLatexConverterAdvanced() {
@@ -239,9 +249,17 @@ void testNativeLatexConverterAdvanced() {
         "  \\textbf{Sistema} & \\textbf{Ejemplo} & \\textbf{Regla} & \\textbf{Notas} \\\\\n"
         "  \\midrule\n"
         "  Hiragana & あ / の & $a \\rightarrow b$ & Palabras nativas \\\\\n"
+        "  Nasal & \\multicolumn{3}{c}{ん (\\emph{n})} \\\\\n"
         "  \\bottomrule\n"
         "\\end{tabular}\n"
         "\\end{center}\n\n"
+        "\\begin{tabular}{@{}lccccc@{}}\n"
+        "  \\toprule\n"
+        "  \\textbf{Fila} & \\textbf{a} & \\textbf{i} & \\textbf{u} & \\textbf{e} & \\textbf{o} \\\\\n"
+        "  \\midrule\n"
+        "  Nasal & \\multicolumn{5}{c}{ん (\\emph{n})} \\\\\n"
+        "  \\bottomrule\n"
+        "\\end{tabular}\n\n"
         "\\begin{itemize}\n"
         "  \\item Externo:\n"
         "    \\begin{itemize}\n"
@@ -252,7 +270,7 @@ void testNativeLatexConverterAdvanced() {
         "\\end{itemize}\n"
         "\\end{document}\n";
 
-    const auto parsed = wikib::parser::NativeLatexConverter::convertSource(tex);
+    const auto parsed = wikib::latex::NativeLatexConverter::convertSource(tex);
     assert(parsed.metadata.title == "Módulo 0 — Lección 1 El sistema");
     assert(parsed.htmlBody.find("<h2>Vocales largas (<em>chōon</em>)</h2>") != std::string::npos);
     assert(parsed.htmlBody.find("<strong>Por qué el <em>rōmaji</em> y <em>kana</em>:</strong>") != std::string::npos);
@@ -264,6 +282,7 @@ void testNativeLatexConverterAdvanced() {
     assert(parsed.htmlBody.find("<th>") != std::string::npos);
     assert(parsed.htmlBody.find("<tbody>") != std::string::npos);
     assert(parsed.htmlBody.find("<td>") != std::string::npos);
+    assert(parsed.htmlBody.find("<td colspan=\"5\">ん (<em>n</em>)</td>") != std::string::npos);
     assert(parsed.htmlBody.find("$a \\rightarrow b$") != std::string::npos);
     assert(parsed.htmlBody.find("あ / の") != std::string::npos);
     assert(parsed.htmlBody.find("\\begin{tabular}") == std::string::npos);
@@ -284,6 +303,36 @@ void testNativeLatexConverterAdvanced() {
     assert(ulOpen == 2 && ulClose == 2);
 }
 
+void testLargeHtmlBodyExtractionNoStackOverflow() {
+    std::string bodyInner;
+    bodyInner.reserve(170000);
+    for (int i = 0; i < 4000; ++i) {
+        bodyInner += "<p>Fila de prueba con Hiragana あいうえお y Katakana アイウエオ.</p>\n";
+    }
+    const std::string html =
+        "<!DOCTYPE html>\n<html><head><TITLE>Prueba Grande</TITLE></head>"
+        "<BODY class=\"main\">" + bodyInner + "</BODY></html>\n";
+
+    const auto titleOpt = wikib::core::PathUtils::extractHtmlTagContent(html, "title");
+    assert(titleOpt.has_value() && *titleOpt == "Prueba Grande");
+
+    const auto bodyOpt = wikib::core::PathUtils::extractHtmlTagContent(html, "body");
+    assert(bodyOpt.has_value() && *bodyOpt == bodyInner);
+
+    // También comprobar HtmlParser de extremo a extremo sobre un archivo temporal grande
+    const fs::path tmpHtml = fs::temp_directory_path() / "wikib_large_html_test.html";
+    assert(wikib::core::PathUtils::writeFile(tmpHtml, html));
+
+    wikib::core::Config cfg;
+    const wikib::parser::HtmlParser htmlParser;
+    const auto parsed = htmlParser.parse(tmpHtml, "large.html", cfg);
+    assert(parsed.metadata.title == "Prueba Grande");
+    assert(parsed.htmlBody.size() == bodyInner.size());
+
+    std::error_code ec;
+    fs::remove(tmpHtml, ec);
+}
+
 } // namespace
 
 int main() {
@@ -295,6 +344,7 @@ int main() {
     testAutoCreateConfigAndDirsAndCustomHome();
     testSystemLatexEngineDetection();
     testNativeLatexConverterAdvanced();
+    testLargeHtmlBodyExtractionNoStackOverflow();
     std::cout << "Todos los tests unitarios de WikiB pasaron correctamente.\n";
     return 0;
 }

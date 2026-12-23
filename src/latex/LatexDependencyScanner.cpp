@@ -1,31 +1,20 @@
-#include "wikib/scanner/LatexDependencyScanner.hpp"
+/**
+ * @file LatexDependencyScanner.cpp
+ * @brief Implementación del escáner de dependencias para proyectos LaTeX multiarchivo.
+ */
+
+#include "wikib/latex/LatexDependencyScanner.hpp"
 
 #include "wikib/core/Logger.hpp"
 #include "wikib/core/PathUtils.hpp"
+#include "wikib/latex/LatexTextUtils.hpp"
 
-#include <regex>
-#include <sstream>
+#include <cctype>
 #include <vector>
 
-namespace wikib::scanner {
+namespace wikib::latex {
 
 namespace {
-
-std::string stripLatexComments(const std::string& content) {
-    std::istringstream in(content);
-    std::ostringstream out;
-    std::string line;
-    while (std::getline(in, line)) {
-        for (std::size_t i = 0; i < line.size(); ++i) {
-            if (line[i] == '%' && (i == 0 || line[i - 1] != '\\')) {
-                line.erase(i);
-                break;
-            }
-        }
-        out << line << '\n';
-    }
-    return out.str();
-}
 
 bool isWikiDocumentExtension(const std::string& extLower) {
     return extLower == ".md" || extLower == ".html" || extLower == ".htm" || extLower == ".txt";
@@ -54,9 +43,18 @@ bool LatexScanResult::isInternalLatexDir(const std::filesystem::path& path) cons
 }
 
 bool LatexDependencyScanner::hasDocumentClass(const std::string& content) {
-    const std::string clean = stripLatexComments(content);
-    static const std::regex docClassRe(R"(\\documentclass\b)");
-    return std::regex_search(clean, docClassRe);
+    const std::string clean = LatexTextUtils::stripComments(content);
+    const std::string_view needle = "\\documentclass";
+
+    std::size_t pos = 0;
+    while ((pos = clean.find(needle, pos)) != std::string::npos) {
+        const std::size_t after = pos + needle.size();
+        if (after >= clean.size() || !std::isalpha(static_cast<unsigned char>(clean[after]))) {
+            return true;
+        }
+        pos = after;
+    }
+    return false;
 }
 
 void LatexDependencyScanner::collectIncludesRecursive(const std::filesystem::path& rootDir,
@@ -68,28 +66,21 @@ void LatexDependencyScanner::collectIncludesRecursive(const std::filesystem::pat
         return;
     }
 
-    const std::string content = stripLatexComments(core::PathUtils::readFile(currentFile));
+    const std::string content = LatexTextUtils::stripComments(core::PathUtils::readFile(currentFile));
     if (content.empty()) {
         return;
     }
 
-    static const std::regex includeRe(R"(\\(?:input|include|subfile)\s*\{([^}]+)\})");
-    auto begin = std::sregex_iterator(content.begin(), content.end(), includeRe);
-    auto end = std::sregex_iterator();
-
+    const auto targets = LatexTextUtils::extractIncludeTargets(content);
     const auto currentDir = currentFile.parent_path();
 
-    for (auto it = begin; it != end; ++it) {
-        std::string target = core::PathUtils::trim((*it)[1].str());
-        if (target.empty()) {
-            continue;
-        }
-
-        std::vector<std::filesystem::path> candidates;
-        candidates.push_back(rootDir / target);
-        candidates.push_back(rootDir / (target + ".tex"));
-        candidates.push_back(currentDir / target);
-        candidates.push_back(currentDir / (target + ".tex"));
+    for (const auto& target : targets) {
+        const std::vector<std::filesystem::path> candidates = {
+            rootDir / target,
+            rootDir / (target + ".tex"),
+            currentDir / target,
+            currentDir / (target + ".tex")
+        };
 
         for (const auto& candidate : candidates) {
             std::error_code ec;
@@ -128,7 +119,7 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
         }
     }
 
-    // Pass 1: Identify root .tex files (\documentclass) and collect all recursive includes
+    // Pasada 1: identificar archivos .tex raíz (\documentclass) y recolectar sus inclusiones recursivas
     std::vector<std::filesystem::path> rootTexPaths;
     for (const auto& texFile : allTexFiles) {
         const std::string content = core::PathUtils::readFile(texFile);
@@ -143,7 +134,7 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
         collectIncludesRecursive(rootFile.parent_path(), rootFile, visited, result.subTexFiles);
     }
 
-    // Pass 2: Any .tex without \documentclass living inside the directory tree of a root .tex is also a subfile
+    // Pasada 2: cualquier .tex sin \documentclass bajo la carpeta de un .tex raíz también se trata como subarchivo
     for (const auto& texFile : allTexFiles) {
         const std::string key = normalizeKey(texFile);
         if (result.rootTexFiles.contains(key) || result.subTexFiles.contains(key)) {
@@ -158,7 +149,7 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
         }
     }
 
-    // Pass 3: Mark subdirectories under a root .tex folder that contain NO standalone wiki pages as internal LaTeX dirs
+    // Pasada 3: marcar subcarpetas internas bajo un proyecto LaTeX que no contengan páginas wiki independientes
     for (const auto& dir : allDirs) {
         const std::string dirKey = normalizeKey(dir);
         bool insideLatexProject = false;
@@ -198,4 +189,4 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
     return result;
 }
 
-} // namespace wikib::scanner
+} // namespace wikib::latex

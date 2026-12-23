@@ -11,17 +11,19 @@ add_library(wikib_lib STATIC
     src/core/NaturalSort.cpp
     src/core/PathUtils.cpp
     src/model/SiteTree.cpp
-    src/scanner/LatexDependencyScanner.cpp
     src/scanner/ContentScanner.cpp
+    src/latex/LatexTextUtils.cpp
+    src/latex/LatexIncludeResolver.cpp
+    src/latex/LatexDependencyScanner.cpp
+    src/latex/LatexTableRenderer.cpp
+    src/latex/NativeLatexConverter.cpp
+    src/latex/SystemLatexCompiler.cpp
+    src/latex/LatexParser.cpp
     src/parser/ParserRegistry.cpp
     src/parser/FrontmatterParser.cpp
     src/parser/MarkdownParser.cpp
     src/parser/HtmlParser.cpp
     src/parser/TextParser.cpp
-    src/parser/LatexIncludeResolver.cpp
-    src/parser/NativeLatexConverter.cpp
-    src/parser/SystemLatexCompiler.cpp
-    src/parser/LatexParser.cpp
     src/navigation/BreadcrumbBuilder.cpp
     src/navigation/SidebarBuilder.cpp
     src/navigation/SequenceBuilder.cpp

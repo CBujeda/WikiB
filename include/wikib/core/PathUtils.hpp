@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -28,6 +29,11 @@ public:
 
     /// Writes a string to a file, creating parent directories if needed.
     static bool writeFile(const std::filesystem::path& path, std::string_view content);
+
+    /// Extrae el contenido interno de la etiqueta HTML `<tagName ...>...</tagName>`
+    /// de forma iterativa (insensible a mayúsculas/minúsculas y segura ante documentos grandes).
+    static std::optional<std::string> extractHtmlTagContent(std::string_view html,
+                                                            std::string_view tagName);
 };
 
 } // namespace wikib::core

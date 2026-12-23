@@ -2,7 +2,7 @@
 
 #include "wikib/core/Logger.hpp"
 #include "wikib/core/PathUtils.hpp"
-#include "wikib/scanner/LatexDependencyScanner.hpp"
+#include "wikib/latex/LatexDependencyScanner.hpp"
 
 #include <functional>
 
@@ -57,7 +57,7 @@ model::SiteTree ContentScanner::scan(const core::Config& config) {
         return tree;
     }
 
-    const LatexScanResult latexInfo = LatexDependencyScanner::scan(config.viewsDir);
+    const latex::LatexScanResult latexInfo = latex::LatexDependencyScanner::scan(config.viewsDir);
 
     std::function<void(const std::filesystem::path&, model::Node&)> scanDir =
         [&](const std::filesystem::path& currentDir, model::Node& parentNode) {

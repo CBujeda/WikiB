@@ -1,81 +1,26 @@
-#include "wikib/parser/SystemLatexCompiler.hpp"
+/**
+ * @file SystemLatexCompiler.cpp
+ * @brief Implementación de la compilación de documentos LaTeX con motores del sistema.
+ */
+
+#include "wikib/latex/SystemLatexCompiler.hpp"
 
 #include "wikib/core/Logger.hpp"
 #include "wikib/core/PathUtils.hpp"
+#include "wikib/latex/LatexTextUtils.hpp"
 
-#include <cctype>
 #include <cstdlib>
-#include <regex>
 #include <sstream>
-#include <string_view>
-#include <vector>
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <unistd.h>
 #endif
 
-namespace wikib::parser {
+namespace wikib::latex {
 
 namespace {
 
-bool isEscaped(std::string_view s, std::size_t pos) {
-    std::size_t backslashes = 0;
-    while (pos > 0 && s[pos - 1] == '\\') {
-        ++backslashes;
-        --pos;
-    }
-    return (backslashes % 2) == 1;
-}
-
-std::size_t findMatchingBrace(std::string_view s, std::size_t openPos) {
-    if (openPos >= s.size() || s[openPos] != '{') {
-        return std::string_view::npos;
-    }
-    int depth = 1;
-    for (std::size_t i = openPos + 1; i < s.size(); ++i) {
-        if ((s[i] == '{' || s[i] == '}') && isEscaped(s, i)) {
-            continue;
-        }
-        if (s[i] == '{') {
-            ++depth;
-        } else if (s[i] == '}') {
-            --depth;
-            if (depth == 0) {
-                return i;
-            }
-        }
-    }
-    return std::string_view::npos;
-}
-
-std::string stripLatexComments(std::string_view src) {
-    std::string out;
-    out.reserve(src.size());
-    std::size_t pos = 0;
-    while (pos < src.size()) {
-        std::size_t lineEnd = src.find('\n', pos);
-        const bool hasNewline = (lineEnd != std::string_view::npos);
-        const std::size_t end = hasNewline ? lineEnd : src.size();
-        const std::string_view line = src.substr(pos, end - pos);
-
-        std::size_t cut = line.size();
-        for (std::size_t i = 0; i < line.size(); ++i) {
-            if (line[i] == '%' && !isEscaped(line, i)) {
-                cut = i;
-                break;
-            }
-        }
-        out.append(line.substr(0, cut));
-        if (hasNewline) {
-            out.push_back('\n');
-            pos = lineEnd + 1;
-        } else {
-            break;
-        }
-    }
-    return out;
-}
-
+/// Escapa un argumento para su uso seguro dentro de comillas simples en shell POSIX.
 std::string shellQuote(const std::string& arg) {
     std::string out = "'";
     for (char c : arg) {
@@ -89,131 +34,7 @@ std::string shellQuote(const std::string& arg) {
     return out;
 }
 
-std::string cleanLatexTitleText(std::string_view raw) {
-    std::string out;
-    out.reserve(raw.size());
-    std::size_t i = 0;
-    const std::size_t n = raw.size();
-
-    while (i < n) {
-        if (raw[i] == '\\') {
-            if (i + 1 < n && raw[i + 1] == '\\') {
-                // LaTeX line break \\ (with optional * and [...])
-                i += 2;
-                if (i < n && raw[i] == '*') {
-                    ++i;
-                }
-                while (i < n && std::isspace(static_cast<unsigned char>(raw[i]))) {
-                    ++i;
-                }
-                if (i < n && raw[i] == '[') {
-                    const std::size_t closeBracket = raw.find(']', i + 1);
-                    if (closeBracket != std::string_view::npos) {
-                        i = closeBracket + 1;
-                    }
-                }
-                out.push_back(' ');
-                continue;
-            }
-            if (i + 1 < n) {
-                const char next = raw[i + 1];
-                if (next == '&' || next == '%' || next == '_' || next == '#') {
-                    out.push_back(next);
-                    i += 2;
-                    continue;
-                }
-                if (next == ',' || next == ';' || next == ':' || next == ' ') {
-                    out.push_back(' ');
-                    i += 2;
-                    continue;
-                }
-                if (std::isalpha(static_cast<unsigned char>(next))) {
-                    std::size_t cmdEnd = i + 1;
-                    while (cmdEnd < n && std::isalpha(static_cast<unsigned char>(raw[cmdEnd]))) {
-                        ++cmdEnd;
-                    }
-                    const std::string_view cmd = raw.substr(i + 1, cmdEnd - (i + 1));
-                    if (cmd == "textbf" || cmd == "emph" || cmd == "textit" ||
-                        cmd == "texttt" || cmd == "underline") {
-                        std::size_t argPos = cmdEnd;
-                        while (argPos < n && std::isspace(static_cast<unsigned char>(raw[argPos]))) {
-                            ++argPos;
-                        }
-                        if (argPos < n && raw[argPos] == '{') {
-                            const std::size_t closeBrace = findMatchingBrace(raw, argPos);
-                            if (closeBrace != std::string_view::npos) {
-                                out += cleanLatexTitleText(raw.substr(argPos + 1, closeBrace - argPos - 1));
-                                i = closeBrace + 1;
-                                continue;
-                            }
-                        }
-                    }
-                    out.append(raw.substr(i, cmdEnd - i));
-                    i = cmdEnd;
-                    continue;
-                }
-            }
-        } else if (raw[i] == '~') {
-            out.push_back(' ');
-            ++i;
-            continue;
-        }
-        out.push_back(raw[i]);
-        ++i;
-    }
-
-    // Collapse consecutive whitespace to a single space
-    std::string collapsed;
-    collapsed.reserve(out.size());
-    bool prevSpace = false;
-    for (char c : out) {
-        if (std::isspace(static_cast<unsigned char>(c))) {
-            if (!prevSpace) {
-                collapsed.push_back(' ');
-                prevSpace = true;
-            }
-        } else {
-            collapsed.push_back(c);
-            prevSpace = false;
-        }
-    }
-    return core::PathUtils::trim(collapsed);
-}
-
-std::string extractTexTitle(const std::string& texContent) {
-    const std::string clean = stripLatexComments(texContent);
-    const std::string_view sv(clean);
-    const std::string_view needle = "\\title";
-
-    std::size_t pos = 0;
-    while ((pos = sv.find(needle, pos)) != std::string_view::npos) {
-        const std::size_t after = pos + needle.size();
-        if (after < sv.size() && std::isalpha(static_cast<unsigned char>(sv[after]))) {
-            pos = after;
-            continue;
-        }
-        std::size_t bracePos = after;
-        while (bracePos < sv.size() && std::isspace(static_cast<unsigned char>(sv[bracePos]))) {
-            ++bracePos;
-        }
-        if (bracePos < sv.size() && sv[bracePos] == '{') {
-            const std::size_t closeBrace = findMatchingBrace(sv, bracePos);
-            if (closeBrace != std::string_view::npos) {
-                return cleanLatexTitleText(sv.substr(bracePos + 1, closeBrace - bracePos - 1));
-            }
-        }
-        pos = after;
-    }
-    return {};
-}
-
-bool needsMultiplePasses(const std::string& texContent) {
-    return texContent.find("\\tableofcontents") != std::string::npos ||
-           texContent.find("\\ref{") != std::string::npos ||
-           texContent.find("\\cite{") != std::string::npos ||
-           texContent.find("\\makeindex") != std::string::npos;
-}
-
+/// Elige el motor PDF respetando primero `preferredCommand` y luego el motor requerido por el `.tex`.
 std::optional<std::string> detectPdfEngine(const std::string& preferredCommand,
                                            const std::optional<std::string>& docEngine) {
     const std::string pref = core::PathUtils::toLower(core::PathUtils::trim(preferredCommand));
@@ -245,6 +66,7 @@ std::optional<std::string> detectPdfEngine(const std::string& preferredCommand,
     return std::nullopt;
 }
 
+/// Construye el HTML del visor incrustado de PDF con barra de herramientas.
 std::string buildPdfViewerHtml(const std::string& pdfWebUrl,
                                const std::string& safeTitle,
                                const std::string& backHtmlUrl) {
@@ -263,6 +85,7 @@ std::string buildPdfViewerHtml(const std::string& pdfWebUrl,
     return html.str();
 }
 
+/// Compila el `.tex` a PDF en una carpeta temporal y lo copia junto al HTML de salida.
 std::optional<std::string> compilePdfArtifact(const std::filesystem::path& absTexPath,
                                               const std::filesystem::path& relativeOutputPath,
                                               const core::Config& config,
@@ -285,7 +108,7 @@ std::optional<std::string> compilePdfArtifact(const std::filesystem::path& absTe
         }
     } cleanup{tempPdfDir};
 
-    const int passes = needsMultiplePasses(texContent) ? 2 : 1;
+    const int passes = LatexTextUtils::needsMultiplePasses(texContent) ? 2 : 1;
     const std::string cmd =
         "cd " + shellQuote(texDir.string()) + " && " +
         pdfEngine + " -interaction=nonstopmode -halt-on-error -output-directory=" +
@@ -323,12 +146,10 @@ std::optional<std::string> compilePdfArtifact(const std::filesystem::path& absTe
     return core::PathUtils::toWebUrl(pdfRelPath, false);
 }
 
+/// Copia imágenes/SVG generados por TeX4ht al directorio de salida sin enlazar su CSS global.
 void copyAuxMediaAssets(const std::filesystem::path& tempBuildDir,
                         const std::filesystem::path& relativeOutputPath,
                         const core::Config& config) {
-    // Copy auxiliary media assets generated by TeX4ht (images, svg) into output dir.
-    // We intentionally do NOT link the generated .css because it overrides global `body` rules
-    // (e.g. `max-width: 80ch`, `background-color: Canvas`); instead, `.latex-html-content` is styled in style.css.
     std::error_code ec;
     const auto outputParent = config.outputDir / relativeOutputPath.parent_path();
     std::filesystem::create_directories(outputParent, ec);
@@ -342,16 +163,17 @@ void copyAuxMediaAssets(const std::filesystem::path& tempBuildDir,
     }
 }
 
-ParsedContent finalizeHtmlWithCompanionPdf(ParsedContent result,
-                                           std::string html,
-                                           const std::filesystem::path& absTexPath,
-                                           const std::filesystem::path& relativeOutputPath,
-                                           const core::Config& config,
-                                           const std::string& texContent,
-                                           const std::optional<std::string>& docEngine,
-                                           const std::string& stem,
-                                           const std::string& displayTitle,
-                                           const std::string& safeTitle) {
+/// Compila el PDF acompañante (si hay motor disponible) y construye la página HTML final con su barra.
+parser::ParsedContent finalizeHtmlWithCompanionPdf(parser::ParsedContent result,
+                                                   std::string html,
+                                                   const std::filesystem::path& absTexPath,
+                                                   const std::filesystem::path& relativeOutputPath,
+                                                   const core::Config& config,
+                                                   const std::string& texContent,
+                                                   const std::optional<std::string>& docEngine,
+                                                   const std::string& stem,
+                                                   const std::string& displayTitle,
+                                                   const std::string& safeTitle) {
     std::string headerToolbar;
     if (const auto pdfEngineOpt = detectPdfEngine(config.latexCommand, docEngine)) {
         if (const auto pdfWebUrlOpt = compilePdfArtifact(absTexPath, relativeOutputPath, config, *pdfEngineOpt, texContent)) {
@@ -381,6 +203,14 @@ ParsedContent finalizeHtmlWithCompanionPdf(ParsedContent result,
     finalHtml << "<div class=\"latex-html-content\">\n" << html << "\n</div>\n";
     result.htmlBody = finalHtml.str();
     return result;
+}
+
+/// Extrae el contenido interno de `<body>...</body>` de forma iterativa y segura ante HTML grandes.
+std::string extractBodySafely(std::string html) {
+    if (auto bodyOpt = core::PathUtils::extractHtmlTagContent(html, "body")) {
+        return std::move(*bodyOpt);
+    }
+    return html;
 }
 
 } // namespace
@@ -425,7 +255,7 @@ std::optional<std::string> SystemLatexCompiler::detectEngine(const std::string& 
         return std::nullopt;
     }
 
-    // Prefer TeX->HTML compilers first if available, otherwise standard PDF LaTeX engines
+    // Priorizar compiladores TeX->HTML y luego motores PDF estándar
     for (const char* engine : {"make4ht", "htlatex", "pdflatex", "lualatex", "xelatex"}) {
         if (isCommandAvailable(engine)) {
             return std::string(engine);
@@ -435,47 +265,12 @@ std::optional<std::string> SystemLatexCompiler::detectEngine(const std::string& 
 }
 
 std::optional<std::string> SystemLatexCompiler::detectRequiredTexEngineFromSource(const std::string& texContent) {
-    // 1. Inspect the first 20 lines (with comments intact) for magic % !TEX program directives
-    static const std::regex magicRe(R"(^\s*%\s*!TEX\s+(?:TS-)?program\s*=\s*(lualatex|xelatex|pdflatex)\b)",
-                                    std::regex::icase);
-    std::istringstream in(texContent);
-    std::string line;
-    for (int lineNo = 0; lineNo < 20 && std::getline(in, line); ++lineNo) {
-        std::smatch m;
-        if (std::regex_search(line, m, magicRe)) {
-            return core::PathUtils::toLower(m[1].str());
-        }
-    }
-
-    // 2. Inspect uncommented source for engine-specific packages/primitives
-    const std::string clean = stripLatexComments(texContent);
-    if (clean.find("luatexja") != std::string::npos ||
-        clean.find("luacode") != std::string::npos ||
-        clean.find("\\directlua") != std::string::npos ||
-        clean.find("luatexbase") != std::string::npos) {
-        return std::string("lualatex");
-    }
-    if (clean.find("xeCJK") != std::string::npos ||
-        clean.find("xecjk") != std::string::npos ||
-        clean.find("xltxtra") != std::string::npos ||
-        clean.find("xunicode") != std::string::npos) {
-        return std::string("xelatex");
-    }
-    if (clean.find("fontspec") != std::string::npos ||
-        clean.find("polyglossia") != std::string::npos ||
-        clean.find("unicode-math") != std::string::npos ||
-        clean.find("\\setmainfont") != std::string::npos ||
-        clean.find("\\setsansfont") != std::string::npos ||
-        clean.find("\\setmonofont") != std::string::npos) {
-        return std::string("unicode");
-    }
-
-    return std::nullopt;
+    return LatexTextUtils::detectRequiredEngine(texContent);
 }
 
-std::optional<ParsedContent> SystemLatexCompiler::compile(const std::filesystem::path& rootTexPath,
-                                                          const std::filesystem::path& relativeOutputPath,
-                                                          const core::Config& config) {
+std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::filesystem::path& rootTexPath,
+                                                                  const std::filesystem::path& relativeOutputPath,
+                                                                  const core::Config& config) {
     const auto engineOpt = detectEngine(config.latexCommand);
     if (!engineOpt.has_value()) {
         return std::nullopt;
@@ -488,10 +283,10 @@ std::optional<ParsedContent> SystemLatexCompiler::compile(const std::filesystem:
     const std::string texFilename = absTexPath.filename().string();
     const std::string stem = absTexPath.stem().string();
     const std::string texContent = core::PathUtils::readFile(absTexPath);
-    const auto docEngine = detectRequiredTexEngineFromSource(texContent);
+    const auto docEngine = LatexTextUtils::detectRequiredEngine(texContent);
 
-    ParsedContent result;
-    result.metadata.title = extractTexTitle(texContent);
+    parser::ParsedContent result;
+    result.metadata.title = LatexTextUtils::extractTitle(texContent);
     const std::string displayTitle =
         result.metadata.title.empty() ? core::PathUtils::cleanDisplayName(stem) : result.metadata.title;
     const std::string safeTitle = core::PathUtils::escapeHtml(displayTitle);
@@ -543,20 +338,14 @@ std::optional<ParsedContent> SystemLatexCompiler::compile(const std::filesystem:
             return std::nullopt;
         }
 
-        std::string html = core::PathUtils::readFile(generatedHtml);
-        static const std::regex bodyRe(R"(<body[^>]*>([\s\S]*?)</body>)", std::regex::icase);
-        std::smatch m;
-        if (std::regex_search(html, m, bodyRe)) {
-            html = m[1].str();
-        }
-
+        std::string html = extractBodySafely(core::PathUtils::readFile(generatedHtml));
         copyAuxMediaAssets(tempBuildDir, relativeOutputPath, config);
         return finalizeHtmlWithCompanionPdf(std::move(result), std::move(html), absTexPath, relativeOutputPath,
                                              config, texContent, docEngine, stem, displayTitle, safeTitle);
     }
 
     if (engine == "htlatex") {
-        // htlatex cannot run LuaTeX/XeTeX documents; fall back to PDF-only mode with the appropriate engine
+        // htlatex no soporta documentos LuaTeX/XeTeX; recurrir a solo-PDF con el motor adecuado
         if (docEngine.has_value() &&
             (*docEngine == "lualatex" || *docEngine == "xelatex" || *docEngine == "unicode")) {
             if (const auto pdfEngineOpt = detectPdfEngine(config.latexCommand, docEngine)) {
@@ -599,19 +388,13 @@ std::optional<ParsedContent> SystemLatexCompiler::compile(const std::filesystem:
             return std::nullopt;
         }
 
-        std::string html = core::PathUtils::readFile(generatedHtml);
-        static const std::regex bodyRe(R"(<body[^>]*>([\s\S]*?)</body>)", std::regex::icase);
-        std::smatch m;
-        if (std::regex_search(html, m, bodyRe)) {
-            html = m[1].str();
-        }
-
+        std::string html = extractBodySafely(core::PathUtils::readFile(generatedHtml));
         copyAuxMediaAssets(tempBuildDir, relativeOutputPath, config);
         return finalizeHtmlWithCompanionPdf(std::move(result), std::move(html), absTexPath, relativeOutputPath,
                                              config, texContent, docEngine, stem, displayTitle, safeTitle);
     }
 
-    // PDF-only mode (pdflatex / lualatex / xelatex)
+    // Modo solo-PDF (pdflatex / lualatex / xelatex)
     const std::string pref = core::PathUtils::toLower(core::PathUtils::trim(config.latexCommand));
     std::string effectiveEngine = engine;
     if (pref.empty() || pref == "auto") {
@@ -629,4 +412,4 @@ std::optional<ParsedContent> SystemLatexCompiler::compile(const std::filesystem:
     return result;
 }
 
-} // namespace wikib::parser
+} // namespace wikib::latex

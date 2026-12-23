@@ -176,8 +176,9 @@ WikiB/
 ├── include/wikib/
 │   ├── core/          # Config, ConfigLoader, PathUtils, NaturalSort, Logger
 │   ├── model/         # Metadata, Node, SiteTree
-│   ├── scanner/       # ContentScanner, LatexDependencyScanner
-│   ├── parser/        # IParser, ParserRegistry, Frontmatter, Markdown, Html, Text, LaTeX
+│   ├── scanner/       # ContentScanner
+│   ├── latex/         # Subsistema LaTeX modularizado (TextUtils, IncludeResolver, DependencyScanner, TableRenderer, NativeConverter, SystemCompiler, LatexParser)
+│   ├── parser/        # IParser, ParserRegistry, Frontmatter, Markdown, Html, Text
 │   ├── navigation/    # BreadcrumbBuilder, SidebarBuilder, SequenceBuilder
 │   ├── render/        # TemplateEngine, IndexRenderer, PageRenderer
 │   ├── generator/     # SiteGenerator, AssetCopier

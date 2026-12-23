@@ -3,8 +3,6 @@
 #include "wikib/core/PathUtils.hpp"
 #include "wikib/parser/FrontmatterParser.hpp"
 
-#include <regex>
-
 namespace wikib::parser {
 
 ParsedContent HtmlParser::parse(const std::filesystem::path& sourcePath,
@@ -13,19 +11,15 @@ ParsedContent HtmlParser::parse(const std::filesystem::path& sourcePath,
     const std::string raw = core::PathUtils::readFile(sourcePath);
     auto [meta, body] = FrontmatterParser::extract(raw);
 
-    // If this is a full HTML document, extract <title> (if not in frontmatter) and <body> content
+    // Extracción iterativa sin std::regex para evitar desbordamientos de pila en HTML grandes.
     if (meta.title.empty()) {
-        static const std::regex titleRe(R"(<title[^>]*>([\s\S]*?)</title>)", std::regex::icase);
-        std::smatch m;
-        if (std::regex_search(body, m, titleRe)) {
-            meta.title = core::PathUtils::trim(m[1].str());
+        if (auto titleOpt = core::PathUtils::extractHtmlTagContent(body, "title")) {
+            meta.title = core::PathUtils::trim(*titleOpt);
         }
     }
 
-    static const std::regex bodyRe(R"(<body[^>]*>([\s\S]*?)</body>)", std::regex::icase);
-    std::smatch bodyMatch;
-    if (std::regex_search(body, bodyMatch, bodyRe)) {
-        body = bodyMatch[1].str();
+    if (auto bodyOpt = core::PathUtils::extractHtmlTagContent(body, "body")) {
+        body = std::move(*bodyOpt);
     }
 
     ParsedContent result;

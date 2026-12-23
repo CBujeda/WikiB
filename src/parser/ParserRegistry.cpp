@@ -1,7 +1,7 @@
 #include "wikib/parser/ParserRegistry.hpp"
 
+#include "wikib/latex/LatexParser.hpp"
 #include "wikib/parser/HtmlParser.hpp"
-#include "wikib/parser/LatexParser.hpp"
 #include "wikib/parser/MarkdownParser.hpp"
 #include "wikib/parser/TextParser.hpp"
 
@@ -10,7 +10,7 @@ namespace wikib::parser {
 ParserRegistry::ParserRegistry() {
     registerParser(model::DocumentFormat::Markdown, std::make_unique<MarkdownParser>());
     registerParser(model::DocumentFormat::Html, std::make_unique<HtmlParser>());
-    registerParser(model::DocumentFormat::Latex, std::make_unique<LatexParser>());
+    registerParser(model::DocumentFormat::Latex, std::make_unique<latex::LatexParser>());
     registerParser(model::DocumentFormat::PlainText, std::make_unique<TextParser>());
 }
 

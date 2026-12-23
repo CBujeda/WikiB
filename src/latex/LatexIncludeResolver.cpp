@@ -1,16 +1,22 @@
-#include "wikib/parser/LatexIncludeResolver.hpp"
+/**
+ * @file LatexIncludeResolver.cpp
+ * @brief Implementación de la expansión recursiva de `\input`, `\include` y `\subfile`.
+ */
+
+#include "wikib/latex/LatexIncludeResolver.hpp"
 
 #include "wikib/core/Logger.hpp"
 #include "wikib/core/PathUtils.hpp"
+#include "wikib/latex/LatexTextUtils.hpp"
 
-#include <regex>
 #include <sstream>
 #include <vector>
 
-namespace wikib::parser {
+namespace wikib::latex {
 
 namespace {
 
+/// Normaliza una ruta para detectar ciclos incluso si se referencia con `./` o `../`.
 std::string normalizePathKey(const std::filesystem::path& path) {
     std::error_code ec;
     auto canonical = std::filesystem::weakly_canonical(path, ec);
@@ -36,26 +42,23 @@ std::string LatexIncludeResolver::resolveRecursive(const std::filesystem::path& 
     const std::string content = core::PathUtils::readFile(currentFile);
     const auto currentDir = currentFile.parent_path();
 
-    static const std::regex includeRe(R"(\\(?:input|include|subfile)\s*\{([^}]+)\})");
-
     std::istringstream in(content);
     std::ostringstream out;
     std::string line;
 
     while (std::getline(in, line)) {
-        // Ignore commented-out includes
-        std::string activePart = line;
-        for (std::size_t i = 0; i < line.size(); ++i) {
-            if (line[i] == '%' && (i == 0 || line[i - 1] != '\\')) {
-                activePart = line.substr(0, i);
-                break;
-            }
+        // Descartar comentarios en la línea antes de buscar directivas de inclusión
+        const std::string activePart = LatexTextUtils::stripComments(line);
+        const auto targets = LatexTextUtils::extractIncludeTargets(activePart);
+
+        if (targets.empty()) {
+            out << line << '\n';
+            continue;
         }
 
-        std::smatch m;
-        if (std::regex_search(activePart, m, includeRe)) {
-            const std::string target = core::PathUtils::trim(m[1].str());
-            std::vector<std::filesystem::path> candidates = {
+        bool anyResolved = false;
+        for (const auto& target : targets) {
+            const std::vector<std::filesystem::path> candidates = {
                 rootDir / target,
                 rootDir / (target + ".tex"),
                 currentDir / target,
@@ -68,14 +71,16 @@ std::string LatexIncludeResolver::resolveRecursive(const std::filesystem::path& 
                 if (std::filesystem::exists(candidate, ec) && std::filesystem::is_regular_file(candidate, ec)) {
                     out << resolveRecursive(rootDir, candidate, activeStack) << '\n';
                     resolved = true;
+                    anyResolved = true;
                     break;
                 }
             }
             if (!resolved) {
                 core::Logger::warn("No se encontró subarchivo LaTeX '" + target + "' desde " + currentFile.string());
-                out << line << '\n';
             }
-        } else {
+        }
+
+        if (!anyResolved) {
             out << line << '\n';
         }
     }
@@ -84,4 +89,4 @@ std::string LatexIncludeResolver::resolveRecursive(const std::filesystem::path& 
     return out.str();
 }
 
-} // namespace wikib::parser
+} // namespace wikib::latex

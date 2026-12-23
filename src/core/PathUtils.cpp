@@ -142,4 +142,112 @@ bool PathUtils::writeFile(const std::filesystem::path& path, std::string_view co
     return out.good();
 }
 
+std::optional<std::string> PathUtils::extractHtmlTagContent(std::string_view html,
+                                                            std::string_view tagName) {
+    if (html.empty() || tagName.empty()) {
+        return std::nullopt;
+    }
+
+    auto toAsciiLower = [](std::string_view s) {
+        std::string out(s);
+        for (char& c : out) {
+            if (c >= 'A' && c <= 'Z') {
+                c = static_cast<char>(c - 'A' + 'a');
+            }
+        }
+        return out;
+    };
+
+    auto isAsciiSpace = [](char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+    };
+
+    const std::string lowerHtml = toAsciiLower(html);
+    const std::string lowerTag = toAsciiLower(tagName);
+    const std::string openNeedle = "<" + lowerTag;
+    const std::string closeNeedle = "</" + lowerTag;
+
+    auto isValidCloseTag = [&](std::size_t pos) {
+        std::size_t cursor = pos + closeNeedle.size();
+        while (cursor < lowerHtml.size() && isAsciiSpace(lowerHtml[cursor])) {
+            ++cursor;
+        }
+        return cursor < lowerHtml.size() && lowerHtml[cursor] == '>';
+    };
+
+    std::size_t searchPos = 0;
+    while (searchPos < lowerHtml.size()) {
+        const std::size_t openPos = lowerHtml.find(openNeedle, searchPos);
+        if (openPos == std::string::npos) {
+            return std::nullopt;
+        }
+
+        const std::size_t afterName = openPos + openNeedle.size();
+        if (afterName >= lowerHtml.size() ||
+            !(lowerHtml[afterName] == '>' || lowerHtml[afterName] == '/' ||
+              isAsciiSpace(lowerHtml[afterName]))) {
+            searchPos = afterName;
+            continue;
+        }
+
+        const std::size_t gtPos = lowerHtml.find('>', afterName);
+        if (gtPos == std::string::npos) {
+            return std::nullopt;
+        }
+
+        // Ignorar etiquetas autocerradas como <title/> o <tag ... />
+        std::size_t prevPos = gtPos;
+        while (prevPos > afterName && isAsciiSpace(lowerHtml[prevPos - 1])) {
+            --prevPos;
+        }
+        if (prevPos > afterName && lowerHtml[prevPos - 1] == '/') {
+            searchPos = gtPos + 1;
+            continue;
+        }
+
+        const std::size_t contentStart = gtPos + 1;
+        std::size_t closePos = std::string::npos;
+
+        if (lowerTag == "body") {
+            // Para <body> usamos la última ocurrencia válida para evitar cortes si aparece en scripts/texto.
+            std::size_t rpos = lowerHtml.size();
+            while (rpos >= contentStart) {
+                const std::size_t candidate = lowerHtml.rfind(closeNeedle, rpos);
+                if (candidate == std::string::npos || candidate < contentStart) {
+                    break;
+                }
+                if (isValidCloseTag(candidate)) {
+                    closePos = candidate;
+                    break;
+                }
+                if (candidate == 0) {
+                    break;
+                }
+                rpos = candidate - 1;
+            }
+        } else {
+            std::size_t fpos = contentStart;
+            while (fpos < lowerHtml.size()) {
+                const std::size_t candidate = lowerHtml.find(closeNeedle, fpos);
+                if (candidate == std::string::npos) {
+                    break;
+                }
+                if (isValidCloseTag(candidate)) {
+                    closePos = candidate;
+                    break;
+                }
+                fpos = candidate + closeNeedle.size();
+            }
+        }
+
+        if (closePos == std::string::npos) {
+            return std::nullopt;
+        }
+
+        return std::string(html.substr(contentStart, closePos - contentStart));
+    }
+
+    return std::nullopt;
+}
+
 } // namespace wikib::core
