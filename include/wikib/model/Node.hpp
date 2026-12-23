@@ -19,7 +19,8 @@ enum class DocumentFormat {
     Markdown,
     Html,
     Latex,
-    PlainText
+    PlainText,
+    Pdf
 };
 
 struct CompanionFile {

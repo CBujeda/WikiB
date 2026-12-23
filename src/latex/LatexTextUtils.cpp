@@ -359,4 +359,49 @@ std::vector<std::string> LatexTextUtils::extractIncludeTargets(std::string_view 
     return targets;
 }
 
+std::vector<std::string> LatexTextUtils::extractGraphicsTargets(std::string_view uncommentedSource) {
+    std::vector<std::string> targets;
+    const std::size_t n = uncommentedSource.size();
+    std::size_t i = 0;
+
+    while (i < n) {
+        const std::size_t slash = uncommentedSource.find('\\', i);
+        if (slash == std::string_view::npos) {
+            break;
+        }
+        std::size_t cmdEnd = slash + 1;
+        while (cmdEnd < n && isAsciiAlpha(uncommentedSource[cmdEnd])) {
+            ++cmdEnd;
+        }
+        const std::string_view cmd = uncommentedSource.substr(slash + 1, cmdEnd - (slash + 1));
+        if (cmd == "includegraphics") {
+            std::size_t pos = skipWhitespace(uncommentedSource, cmdEnd);
+            if (pos < n && uncommentedSource[pos] == '*') {
+                pos = skipWhitespace(uncommentedSource, pos + 1);
+            }
+            if (pos < n && uncommentedSource[pos] == '[') {
+                const std::size_t closeBracket = findMatchingBracket(uncommentedSource, pos);
+                if (closeBracket != std::string_view::npos) {
+                    pos = skipWhitespace(uncommentedSource, closeBracket + 1);
+                }
+            }
+            if (pos < n && uncommentedSource[pos] == '{') {
+                const std::size_t closeBrace = findMatchingBrace(uncommentedSource, pos);
+                if (closeBrace != std::string_view::npos) {
+                    const std::string target =
+                        core::PathUtils::trim(uncommentedSource.substr(pos + 1, closeBrace - pos - 1));
+                    if (!target.empty()) {
+                        targets.push_back(target);
+                    }
+                    i = closeBrace + 1;
+                    continue;
+                }
+            }
+        }
+        i = (cmdEnd > slash + 1) ? cmdEnd : (slash + 1);
+    }
+
+    return targets;
+}
+
 } // namespace wikib::latex

@@ -42,6 +42,20 @@ bool LatexScanResult::isInternalLatexDir(const std::filesystem::path& path) cons
     return internalLatexDirs.contains(key);
 }
 
+bool LatexScanResult::isReferencedLatexAsset(const std::filesystem::path& path) const {
+    std::error_code ec;
+    auto canonical = std::filesystem::weakly_canonical(path, ec);
+    const std::string key = ec ? path.lexically_normal().generic_string() : canonical.generic_string();
+    return referencedLatexAssets.contains(key);
+}
+
+bool LatexScanResult::isSiblingLatexPdf(const std::filesystem::path& path) const {
+    std::error_code ec;
+    auto canonical = std::filesystem::weakly_canonical(path, ec);
+    const std::string key = ec ? path.lexically_normal().generic_string() : canonical.generic_string();
+    return siblingLatexPdfs.contains(key);
+}
+
 bool LatexDependencyScanner::hasDocumentClass(const std::string& content) {
     const std::string clean = LatexTextUtils::stripComments(content);
     const std::string_view needle = "\\documentclass";
@@ -60,7 +74,8 @@ bool LatexDependencyScanner::hasDocumentClass(const std::string& content) {
 void LatexDependencyScanner::collectIncludesRecursive(const std::filesystem::path& rootDir,
                                                       const std::filesystem::path& currentFile,
                                                       std::unordered_set<std::string>& visited,
-                                                      std::unordered_set<std::string>& subTexFiles) {
+                                                      std::unordered_set<std::string>& subTexFiles,
+                                                      std::unordered_set<std::string>& referencedLatexAssets) {
     const std::string currentKey = normalizeKey(currentFile);
     if (!visited.insert(currentKey).second) {
         return;
@@ -88,7 +103,30 @@ void LatexDependencyScanner::collectIncludesRecursive(const std::filesystem::pat
                 const std::string depKey = normalizeKey(candidate);
                 subTexFiles.insert(depKey);
                 core::Logger::debug("Subarchivo LaTeX detectado: " + candidate.string());
-                collectIncludesRecursive(rootDir, candidate, visited, subTexFiles);
+                collectIncludesRecursive(rootDir, candidate, visited, subTexFiles, referencedLatexAssets);
+                break;
+            }
+        }
+    }
+
+    // Registrar figuras PDF referenciadas mediante \includegraphics para que no se publiquen como páginas sueltas
+    const auto graphicsTargets = LatexTextUtils::extractGraphicsTargets(content);
+    for (const auto& target : graphicsTargets) {
+        const std::vector<std::filesystem::path> candidates = {
+            rootDir / target,
+            rootDir / (target + ".pdf"),
+            currentDir / target,
+            currentDir / (target + ".pdf")
+        };
+
+        for (const auto& candidate : candidates) {
+            std::error_code ec;
+            if (std::filesystem::exists(candidate, ec) && std::filesystem::is_regular_file(candidate, ec)) {
+                const std::string ext = core::PathUtils::toLower(candidate.extension().string());
+                if (ext == ".pdf") {
+                    referencedLatexAssets.insert(normalizeKey(candidate));
+                    core::Logger::debug("Figura PDF referenciada por LaTeX: " + candidate.string());
+                }
                 break;
             }
         }
@@ -131,7 +169,15 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
 
     for (const auto& rootFile : rootTexPaths) {
         std::unordered_set<std::string> visited;
-        collectIncludesRecursive(rootFile.parent_path(), rootFile, visited, result.subTexFiles);
+        collectIncludesRecursive(rootFile.parent_path(), rootFile, visited,
+                                 result.subTexFiles, result.referencedLatexAssets);
+
+        // Si existe un PDF hermano con el mismo nombre base que el .tex raíz, evitar colisión de salida
+        const auto siblingPdf = rootFile.parent_path() / (rootFile.stem().string() + ".pdf");
+        if (std::filesystem::exists(siblingPdf, ec) && std::filesystem::is_regular_file(siblingPdf, ec)) {
+            result.siblingLatexPdfs.insert(normalizeKey(siblingPdf));
+            core::Logger::debug("PDF hermano de archivo .tex raíz detectado: " + siblingPdf.string());
+        }
     }
 
     // Pasada 2: cualquier .tex sin \documentclass bajo la carpeta de un .tex raíz también se trata como subarchivo
@@ -177,6 +223,14 @@ LatexScanResult LatexDependencyScanner::scan(const std::filesystem::path& viewsD
             if (ext == ".tex" && result.rootTexFiles.contains(normalizeKey(entry.path()))) {
                 hasStandaloneWikiPage = true;
                 break;
+            }
+            if (ext == ".pdf") {
+                const std::string pdfKey = normalizeKey(entry.path());
+                if (!result.referencedLatexAssets.contains(pdfKey) &&
+                    !result.siblingLatexPdfs.contains(pdfKey)) {
+                    hasStandaloneWikiPage = true;
+                    break;
+                }
             }
         }
 

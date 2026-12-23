@@ -8,6 +8,7 @@
 #include "wikib/core/Logger.hpp"
 #include "wikib/core/PathUtils.hpp"
 #include "wikib/latex/LatexTextUtils.hpp"
+#include "wikib/pdf/PdfViewerRenderer.hpp"
 
 #include <cstdlib>
 #include <sstream>
@@ -64,25 +65,6 @@ std::optional<std::string> detectPdfEngine(const std::string& preferredCommand,
         }
     }
     return std::nullopt;
-}
-
-/// Construye el HTML del visor incrustado de PDF con barra de herramientas.
-std::string buildPdfViewerHtml(const std::string& pdfWebUrl,
-                               const std::string& safeTitle,
-                               const std::string& backHtmlUrl) {
-    std::ostringstream html;
-    html << "<div class=\"latex-pdf-toolbar\">\n";
-    if (!backHtmlUrl.empty()) {
-        html << "  <a class=\"latex-btn\" href=\"" << backHtmlUrl << "\">&larr; Volver a versión HTML</a>\n";
-    }
-    html << "  <a class=\"latex-btn\" href=\"" << pdfWebUrl << "\" target=\"_blank\" rel=\"noopener\">Abrir PDF en nueva pestaña</a>\n"
-         << "  <a class=\"latex-btn\" href=\"" << pdfWebUrl << "\" download>Descargar PDF</a>\n"
-         << "</div>\n"
-         << "<div class=\"latex-pdf-viewer\">\n"
-         << "  <iframe src=\"" << pdfWebUrl << "\" title=\"" << safeTitle
-         << "\" width=\"100%\" height=\"820\" style=\"border: 2px solid var(--fg); background: #fff;\"></iframe>\n"
-         << "</div>\n";
-    return html.str();
 }
 
 /// Compila el `.tex` a PDF en una carpeta temporal y lo copia junto al HTML de salida.
@@ -172,8 +154,7 @@ parser::ParsedContent finalizeHtmlWithCompanionPdf(parser::ParsedContent result,
                                                    const std::string& texContent,
                                                    const std::optional<std::string>& docEngine,
                                                    const std::string& stem,
-                                                   const std::string& displayTitle,
-                                                   const std::string& safeTitle) {
+                                                   const std::string& displayTitle) {
     std::string headerToolbar;
     if (const auto pdfEngineOpt = detectPdfEngine(config.latexCommand, docEngine)) {
         if (const auto pdfWebUrlOpt = compilePdfArtifact(absTexPath, relativeOutputPath, config, *pdfEngineOpt, texContent)) {
@@ -184,16 +165,17 @@ parser::ParsedContent finalizeHtmlWithCompanionPdf(parser::ParsedContent result,
             const std::string pdfPageWebUrl = core::PathUtils::toWebUrl(pdfPageRelPath, false);
             const std::string htmlPageWebUrl = core::PathUtils::toWebUrl(relativeOutputPath, false);
 
-            headerToolbar =
-                "<div class=\"latex-pdf-toolbar\">\n"
-                "  <a class=\"latex-btn\" href=\"" + pdfPageWebUrl + "\">Ver versión PDF</a>\n"
-                "  <a class=\"latex-btn\" href=\"" + pdfWebUrl + "\" download>Descargar PDF</a>\n"
-                "</div>\n";
+            headerToolbar = pdf::PdfViewerRenderer::renderHtmlHeaderToolbar(pdfPageWebUrl, pdfWebUrl);
 
             model::ExtraPage pdfViewerPage;
             pdfViewerPage.title = displayTitle + " (PDF)";
             pdfViewerPage.outputRelativePath = pdfPageRelPath;
-            pdfViewerPage.htmlBody = buildPdfViewerHtml(pdfWebUrl, safeTitle, htmlPageWebUrl);
+            pdfViewerPage.htmlBody = pdf::PdfViewerRenderer::renderViewer(pdf::PdfViewerOptions{
+                pdfWebUrl,
+                displayTitle,
+                htmlPageWebUrl,
+                820
+            });
             result.extraPages.push_back(std::move(pdfViewerPage));
         }
     }
@@ -289,7 +271,6 @@ std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::fil
     result.metadata.title = LatexTextUtils::extractTitle(texContent);
     const std::string displayTitle =
         result.metadata.title.empty() ? core::PathUtils::cleanDisplayName(stem) : result.metadata.title;
-    const std::string safeTitle = core::PathUtils::escapeHtml(displayTitle);
 
     if (engine == "make4ht") {
         const auto tempBuildDir = std::filesystem::temp_directory_path(ec) / ("wikib_html_" + stem);
@@ -341,7 +322,7 @@ std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::fil
         std::string html = extractBodySafely(core::PathUtils::readFile(generatedHtml));
         copyAuxMediaAssets(tempBuildDir, relativeOutputPath, config);
         return finalizeHtmlWithCompanionPdf(std::move(result), std::move(html), absTexPath, relativeOutputPath,
-                                             config, texContent, docEngine, stem, displayTitle, safeTitle);
+                                             config, texContent, docEngine, stem, displayTitle);
     }
 
     if (engine == "htlatex") {
@@ -351,7 +332,12 @@ std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::fil
             if (const auto pdfEngineOpt = detectPdfEngine(config.latexCommand, docEngine)) {
                 if (const auto pdfWebUrlOpt = compilePdfArtifact(absTexPath, relativeOutputPath, config,
                                                                  *pdfEngineOpt, texContent)) {
-                    result.htmlBody = buildPdfViewerHtml(*pdfWebUrlOpt, safeTitle, "");
+                    result.htmlBody = pdf::PdfViewerRenderer::renderViewer(pdf::PdfViewerOptions{
+                        *pdfWebUrlOpt,
+                        displayTitle,
+                        "",
+                        820
+                    });
                     return result;
                 }
             }
@@ -391,7 +377,7 @@ std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::fil
         std::string html = extractBodySafely(core::PathUtils::readFile(generatedHtml));
         copyAuxMediaAssets(tempBuildDir, relativeOutputPath, config);
         return finalizeHtmlWithCompanionPdf(std::move(result), std::move(html), absTexPath, relativeOutputPath,
-                                             config, texContent, docEngine, stem, displayTitle, safeTitle);
+                                             config, texContent, docEngine, stem, displayTitle);
     }
 
     // Modo solo-PDF (pdflatex / lualatex / xelatex)
@@ -408,7 +394,12 @@ std::optional<parser::ParsedContent> SystemLatexCompiler::compile(const std::fil
         return std::nullopt;
     }
 
-    result.htmlBody = buildPdfViewerHtml(*pdfWebUrlOpt, safeTitle, "");
+    result.htmlBody = pdf::PdfViewerRenderer::renderViewer(pdf::PdfViewerOptions{
+        *pdfWebUrlOpt,
+        displayTitle,
+        "",
+        820
+    });
     return result;
 }
 

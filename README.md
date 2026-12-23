@@ -2,7 +2,7 @@
 
 Generador estático de wikis y bases de conocimiento escrito en **C++20** puro, modular y **sin dependencias externas**.
 
-Convierte automáticamente una carpeta de apuntes (`views/`) con archivos **Markdown (`.md`)**, **HTML (`.html`)**, **LaTeX (`.tex` y sus subarchivos/figuras)** y **texto plano (`.txt`)** en una web estática completa (`_site/`) con:
+Convierte automáticamente una carpeta de apuntes (`views/`) con archivos **Markdown (`.md`)**, **HTML (`.html`)**, **LaTeX (`.tex` y sus subarchivos/figuras)**, **PDF (`.pdf`)** y **texto plano (`.txt`)** en una web estática completa (`_site/`) con:
 
 - **Índices automáticos por carpeta**: cada directorio `dir/` genera automáticamente `dir/index.html` con el listado ordenado de sus hijos, sin necesidad de crear archivos `index` manualmente.
 - **Navegación completa automática**: hilos de Ariadna (*breadcrumbs*), barra lateral contextual (*sidebar*) y enlaces secuenciales *Anterior / Siguiente*.
@@ -10,6 +10,7 @@ Convierte automáticamente una carpeta de apuntes (`views/`) con archivos **Mark
 - **Compilación híbrida de LaTeX (`.tex`)**:
   - Usa automáticamente el motor LaTeX del sistema operativo (`make4ht`, `htlatex`, `pdflatex`, `lualatex`, `xelatex`) si está instalado, respetando tus paquetes, diagramas TikZ y subcarpetas (`secciones/`, `figuras/`, etc.) compilando **únicamente el archivo `.tex` raíz**.
   - Si no hay motor LaTeX instalado (o se elige `latex_mode = native`), aplica el conversor nativo en C++ resolviendo `\input` / `\include` / `\subfile`.
+- **Soporte nativo de PDF (`.pdf`)**: genera automáticamente una página HTML con visor incrustado y botones de apertura/descarga, copiando el archivo original junto a su página (excluyendo figuras PDF referenciadas por LaTeX y PDFs hermanos de un `.tex` raíz).
 - **Soporte de texto plano (`.txt`)**: renderiza archivos de texto escapando HTML en un bloque `<pre class="plain-text">`.
 - **Página de inicio personalizada (opcional)**: activable desde `wikib.conf` o mediante CLI.
 - **Inicialización automática**: si no existen `wikib.conf`, `views/` o `_site/`, WikiB los crea automáticamente con la configuración base.
@@ -177,6 +178,7 @@ WikiB/
 │   ├── core/          # Config, ConfigLoader, PathUtils, NaturalSort, Logger
 │   ├── model/         # Metadata, Node, SiteTree
 │   ├── scanner/       # ContentScanner
+│   ├── pdf/           # Subsistema PDF modularizado (PdfViewerRenderer, PdfParser)
 │   ├── latex/         # Subsistema LaTeX modularizado (TextUtils, IncludeResolver, DependencyScanner, TableRenderer, NativeConverter, SystemCompiler, LatexParser)
 │   ├── parser/        # IParser, ParserRegistry, Frontmatter, Markdown, Html, Text
 │   ├── navigation/    # BreadcrumbBuilder, SidebarBuilder, SequenceBuilder

@@ -59,6 +59,9 @@ public:
 
     /// Extrae de forma iterativa las rutas referenciadas por `\input{...}`, `\include{...}` y `\subfile{...}`.
     static std::vector<std::string> extractIncludeTargets(std::string_view uncommentedSource);
+
+    /// Extrae de forma iterativa las rutas referenciadas por `\includegraphics[...]{...}`.
+    static std::vector<std::string> extractGraphicsTargets(std::string_view uncommentedSource);
 };
 
 } // namespace wikib::latex

@@ -12,6 +12,8 @@ add_library(wikib_lib STATIC
     src/core/PathUtils.cpp
     src/model/SiteTree.cpp
     src/scanner/ContentScanner.cpp
+    src/pdf/PdfViewerRenderer.cpp
+    src/pdf/PdfParser.cpp
     src/latex/LatexTextUtils.cpp
     src/latex/LatexIncludeResolver.cpp
     src/latex/LatexDependencyScanner.cpp

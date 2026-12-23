@@ -333,6 +333,75 @@ void testLargeHtmlBodyExtractionNoStackOverflow() {
     fs::remove(tmpHtml, ec);
 }
 
+void testPdfDocumentsAndLatexInteraction() {
+    assert(wikib::core::PathUtils::cleanDisplayName("01_hojas_practica_kana.pdf") == "Hojas Practica Kana");
+
+    const fs::path root = fs::temp_directory_path() / "wikib_pdf_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+
+    const fs::path views = root / "views";
+    const fs::path out = root / "_site";
+    const fs::path modulo = views / "modulo";
+
+    // Archivo .tex raíz que referencia una figura PDF
+    wikib::core::PathUtils::writeFile(
+        modulo / "01_tema.tex",
+        "\\documentclass{article}\n"
+        "\\title{Tema Uno}\n"
+        "\\begin{document}\n"
+        "\\includegraphics[width=0.5\\textwidth]{figuras/diagrama.pdf}\n"
+        "\\end{document}\n");
+    // PDF hermano de 01_tema.tex (debe ignorarse para evitar colisión)
+    wikib::core::PathUtils::writeFile(modulo / "01_tema.pdf", "%PDF-1.4 sibling");
+    // Figura PDF referenciada por \includegraphics (figuras/ debe seguir siendo carpeta interna)
+    wikib::core::PathUtils::writeFile(modulo / "figuras" / "diagrama.pdf", "%PDF-1.4 figure");
+    // PDFs independientes navegables en 06 Ejercicios/ y soluciones/
+    wikib::core::PathUtils::writeFile(modulo / "06 Ejercicios" / "01_ficha.pdf", "%PDF-1.4 worksheet");
+    wikib::core::PathUtils::writeFile(modulo / "06 Ejercicios" / "soluciones" / "01_solucion.pdf", "%PDF-1.4 solution");
+
+    const auto scan = wikib::latex::LatexDependencyScanner::scan(views);
+    assert(scan.isInternalLatexDir(modulo / "figuras"));
+    assert(!scan.isInternalLatexDir(modulo / "06 Ejercicios"));
+    assert(!scan.isInternalLatexDir(modulo / "06 Ejercicios" / "soluciones"));
+    assert(scan.isSiblingLatexPdf(modulo / "01_tema.pdf"));
+    assert(scan.isReferencedLatexAsset(modulo / "figuras" / "diagrama.pdf"));
+
+    wikib::core::Config cfg;
+    cfg.viewsDir = views;
+    cfg.outputDir = out;
+    cfg.templatesDir = root / "missing_templates";
+    cfg.assetsDir = root / "missing_assets";
+    cfg.latexMode = wikib::core::LatexMode::Native;
+    cfg.cleanOutputBeforeBuild = true;
+
+    const wikib::generator::SiteGenerator generator(cfg);
+    const auto stats = generator.build();
+    assert(stats.success);
+
+    // 06 Ejercicios/ y soluciones/ deben aparecer con sus páginas HTML y PDFs copiados
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "index.html"));
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "01_ficha.html"));
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "01_ficha.pdf"));
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "soluciones" / "index.html"));
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "soluciones" / "01_solucion.html"));
+    assert(fs::exists(out / "modulo" / "06 Ejercicios" / "soluciones" / "01_solucion.pdf"));
+
+    const std::string moduloIndex = wikib::core::PathUtils::readFile(out / "modulo" / "index.html");
+    assert(moduloIndex.find("06 Ejercicios/") != std::string::npos);
+
+    const std::string fichaHtml = wikib::core::PathUtils::readFile(out / "modulo" / "06 Ejercicios" / "01_ficha.html");
+    assert(fichaHtml.find("<iframe src=\"/modulo/06 Ejercicios/01_ficha.pdf\"") != std::string::npos);
+    assert(fichaHtml.find("Descargar PDF") != std::string::npos);
+
+    // figuras/ debe seguir sin índice ni página HTML propia, pero con diagrama.pdf copiado
+    assert(!fs::exists(out / "modulo" / "figuras" / "index.html"));
+    assert(!fs::exists(out / "modulo" / "figuras" / "diagrama.html"));
+    assert(fs::exists(out / "modulo" / "figuras" / "diagrama.pdf"));
+
+    fs::remove_all(root, ec);
+}
+
 } // namespace
 
 int main() {
@@ -345,6 +414,7 @@ int main() {
     testSystemLatexEngineDetection();
     testNativeLatexConverterAdvanced();
     testLargeHtmlBodyExtractionNoStackOverflow();
+    testPdfDocumentsAndLatexInteraction();
     std::cout << "Todos los tests unitarios de WikiB pasaron correctamente.\n";
     return 0;
 }

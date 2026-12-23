@@ -22,6 +22,9 @@ model::DocumentFormat ContentScanner::detectFormat(const std::filesystem::path& 
     if (ext == ".txt") {
         return model::DocumentFormat::PlainText;
     }
+    if (ext == ".pdf") {
+        return model::DocumentFormat::Pdf;
+    }
     return model::DocumentFormat::None;
 }
 
@@ -115,9 +118,18 @@ model::SiteTree ContentScanner::scan(const core::Config& config) {
                     if (format == model::DocumentFormat::Latex && latexInfo.isSubTexFile(entryPath)) {
                         continue;
                     }
+                    if (format == model::DocumentFormat::Pdf) {
+                        if (latexInfo.isSiblingLatexPdf(entryPath)) {
+                            continue;
+                        }
+                        if (latexInfo.isReferencedLatexAsset(entryPath)) {
+                            tree.addStaticAsset(entryPath, relPath);
+                            continue;
+                        }
+                    }
 
                     const std::string stem = entryPath.stem().string();
-                    if (isCustomIndexStem(stem)) {
+                    if (format != model::DocumentFormat::Pdf && isCustomIndexStem(stem)) {
                         parentNode.indexIntroSourcePath = entryPath;
                         parentNode.indexIntroFormat = format;
                         continue;

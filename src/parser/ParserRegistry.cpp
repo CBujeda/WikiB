@@ -4,6 +4,7 @@
 #include "wikib/parser/HtmlParser.hpp"
 #include "wikib/parser/MarkdownParser.hpp"
 #include "wikib/parser/TextParser.hpp"
+#include "wikib/pdf/PdfParser.hpp"
 
 namespace wikib::parser {
 
@@ -12,6 +13,7 @@ ParserRegistry::ParserRegistry() {
     registerParser(model::DocumentFormat::Html, std::make_unique<HtmlParser>());
     registerParser(model::DocumentFormat::Latex, std::make_unique<latex::LatexParser>());
     registerParser(model::DocumentFormat::PlainText, std::make_unique<TextParser>());
+    registerParser(model::DocumentFormat::Pdf, std::make_unique<pdf::PdfParser>());
 }
 
 void ParserRegistry::registerParser(model::DocumentFormat format, std::unique_ptr<IParser> parser) {

@@ -31,7 +31,7 @@ std::string PathUtils::cleanDisplayName(std::string_view rawSlug) {
     std::string s(rawSlug);
 
     // Strip known extensions if present
-    for (std::string_view ext : {".html", ".md", ".tex", ".txt"}) {
+    for (std::string_view ext : {".html", ".md", ".tex", ".txt", ".pdf"}) {
         if (s.size() > ext.size()) {
             const std::string tail = toLower(s.substr(s.size() - ext.size()));
             if (tail == ext) {

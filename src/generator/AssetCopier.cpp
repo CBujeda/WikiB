@@ -45,6 +45,23 @@ std::size_t AssetCopier::copyAll(const core::Config& config, const model::SiteTr
         }
     }
 
+    // 3. Copiar archivos acompañantes declarados por los parsers (por ejemplo PDFs de PdfParser)
+    tree.forEachNode([&](const model::Node& node) {
+        for (const auto& companion : node.companionFiles) {
+            const auto dest = config.outputDir / companion.outputRelativePath;
+            if (dest.has_parent_path()) {
+                std::filesystem::create_directories(dest.parent_path(), ec);
+            }
+            std::filesystem::copy_file(companion.sourcePath, dest,
+                                       std::filesystem::copy_options::overwrite_existing, ec);
+            if (!ec) {
+                ++copied;
+            } else {
+                core::Logger::warn("No se pudo copiar archivo acompañante: " + companion.sourcePath.string());
+            }
+        }
+    });
+
     return copied;
 }
 
